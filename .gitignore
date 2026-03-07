@@ -37,3 +37,16 @@ TEST_PLAN_KO.md
 
 # Exclude local evidence artifacts
 evidence/
+
+# Workflow/Metheus artifacts
+AGENDA_INITIAL.md
+DECISION_LOG.md
+EVIDENCE_INDEX.json
+JSON_ARTIFACTS_GUIDE.md
+execution.contract.json
+execution.test_cases.json
+export.quality_report.json
+prompt.context.json
+workflow.orflow.json
+AGENT_WORKING_CONTEXT_KO.md
+RECORDS_FIELD_REFERENCE_KO.md
