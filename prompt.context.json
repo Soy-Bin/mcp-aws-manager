@@ -1,0 +1,36 @@
+{
+  "schema": "gesia.orflow.prompt-context.v1",
+  "generated_at": "2026-03-04T07:35:08.979Z",
+  "question_scope": "workflow_only",
+  "intent_summary": "Unified AWS operations workflow with profile-based MCP surface routing (readonly/mutate/gateway) and explicit user confirmation before mutable execution.",
+  "latest_user_message": "Remove mandatory approval gate and use lightweight user confirmation before mutate actions.",
+  "source_prompt": "Unified AWS operations workflow with profile-based MCP surface routing and user-confirmed mutable execution.",
+  "constraints_summary": [
+    "Scope is limited to workflow-related questions and tasks.",
+    "Out-of-scope response: This question is outside the current workflow scope. Please ask workflow-related questions only."
+  ],
+  "clarification_questions": [
+    "Which tasks should default to readonly surface and when should mutate surface be enabled?",
+    "What user confirmation format (yes/no) is required before mutable operations?",
+    "Which advanced schema fields should stay hidden in basic tier?"
+  ],
+  "topic_keywords": [
+    "aws",
+    "mcp",
+    "workflow",
+    "readonly",
+    "mutate",
+    "gateway",
+    "surface-routing",
+    "user-confirmation",
+    "inventory",
+    "topology",
+    "iac",
+    "cicd",
+    "backup",
+    "security",
+    "finops",
+    "incident",
+    "policy"
+  ]
+}

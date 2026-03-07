@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp-aws-manager.local/schemas/mcp-tool-response.schema.json",
+  "title": "mcp-aws-manager Tool Response",
+  "description": "Normalized MCP tool response contract used by mcp-aws-manager.",
+  "type": "object",
+  "required": ["ok", "meta"],
+  "properties": {
+    "ok": { "type": "boolean" },
+    "error": { "type": ["string", "null"] },
+    "summary": { "type": ["object", "null"] },
+    "records": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "requiredActions": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/$defs/requiredAction" }
+    },
+    "guidance": {
+      "type": ["object", "null"],
+      "additionalProperties": true
+    },
+    "meta": { "$ref": "#/$defs/meta" }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "requiredAction": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "message": { "type": "string", "minLength": 1 },
+        "hint": { "type": ["string", "null"] },
+        "severity": {
+          "type": ["string", "null"],
+          "enum": ["low", "medium", "high", "critical", null]
+        },
+        "owner": { "type": ["string", "null"] },
+        "autoFixable": { "type": ["boolean", "null"] }
+      },
+      "additionalProperties": true
+    },
+    "meta": {
+      "type": "object",
+      "required": ["schemaVersion", "compatibility", "responseType"],
+      "properties": {
+        "schemaVersion": { "type": "string", "minLength": 1 },
+        "compatibility": { "type": "string", "minLength": 1 },
+        "responseType": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": true
+    }
+  }
+}

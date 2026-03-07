@@ -1,0 +1,581 @@
+{
+  "generated_at": "2026-03-07T00:00:00+00:00",
+  "schema": "gesia.orflow.evidence-index.v1",
+  "workflow_id": "b60f0f18-cc45-4af9-a7c7-217284457759",
+  "workflow_title": "MCP_AWS",
+  "required_evidence": [
+    {
+      "evidence_id": "EV-001",
+      "owner": "orchestrator",
+      "status": "required",
+      "step_order": 1,
+      "step_action": "Parse request intent/scope and classify as observe/change/incident mode with service/account boundaries.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-002",
+      "owner": "config_validator",
+      "status": "required",
+      "step_order": 2,
+      "step_action": "Validate credentials, policy guardrails, and required operation parameters.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-003",
+      "owner": "tool_surface_router",
+      "status": "required",
+      "step_order": 3,
+      "step_action": "Select gateway surface scope (all/readonly/mutate) and schema tier (basic/advanced) based on request intent and policy.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-004",
+      "owner": "account_context_loader",
+      "status": "required",
+      "step_order": 4,
+      "step_action": "Resolve account/region/profile context, tags, environments, and ownership labels.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-005",
+      "owner": "resource_inventory_collector",
+      "status": "required",
+      "step_order": 5,
+      "step_action": "Collect multi-service state (EC2/Lambda/ALB/ASG/RDS/ElastiCache/Route53 plus selected extensions).",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-006",
+      "owner": "topology_mapper",
+      "status": "required",
+      "step_order": 6,
+      "step_action": "Build dependency topology across network, compute, data, and DNS layers.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-007",
+      "owner": "iac_drift_analyzer",
+      "status": "required",
+      "step_order": 7,
+      "step_action": "Compare desired infrastructure state (IaC) and observed state; emit drift findings.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-008",
+      "owner": "cicd_signal_collector",
+      "status": "required",
+      "step_order": 8,
+      "step_action": "Gather release and deployment signals from CI/CD systems.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-009",
+      "owner": "backup_dr_auditor",
+      "status": "required",
+      "step_order": 9,
+      "step_action": "Evaluate backup coverage and recovery readiness against RPO/RTO policy.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-010",
+      "owner": "security_posture_analyzer",
+      "status": "required",
+      "step_order": 10,
+      "step_action": "Aggregate security findings and policy deviations (least privilege, threat findings, vulnerabilities).",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-011",
+      "owner": "cost_finops_analyzer",
+      "status": "required",
+      "step_order": 11,
+      "step_action": "Analyze cost/rate anomalies and optimization opportunities.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-012",
+      "owner": "change_planner",
+      "status": "required",
+      "step_order": 12,
+      "step_action": "Synthesize options with risk/impact/confidence and propose safe next actions.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-013",
+      "owner": "change_executor",
+      "status": "required",
+      "step_order": 13,
+      "step_action": "Request explicit user confirmation (yes/no) for mutable actions and execute approved operations through internal modules and controlled bridges (DryRun-first for mutable actions).",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-014",
+      "owner": "post_change_verifier",
+      "status": "required",
+      "step_order": 14,
+      "step_action": "Verify post-change health, service objectives, and rollback readiness.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-015",
+      "owner": "incident_orchestrator",
+      "status": "required",
+      "step_order": 15,
+      "step_action": "Trigger incident workflow and on-call escalation when severity thresholds are exceeded.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-016",
+      "owner": "result_aggregator",
+      "status": "required",
+      "step_order": 16,
+      "step_action": "Normalize records, findings, warnings, and ACTION_REQUIRED payloads.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-017",
+      "owner": "governance_recorder",
+      "status": "required",
+      "step_order": 17,
+      "step_action": "Attach decision/evidence metadata for auditability and approvals trace.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-018",
+      "owner": "cli_output_formatter",
+      "status": "required",
+      "step_order": 18,
+      "step_action": "Render JSON/CSV/HTML summary with operations guidance.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note"
+      ]
+    },
+    {
+      "evidence_id": "EV-019",
+      "owner": "END",
+      "status": "required",
+      "step_order": 19,
+      "step_action": "Emit final workflow report and evidence index pointers.",
+      "required_artifacts": [
+        "execution_log",
+        "output_snapshot",
+        "validation_note",
+        "final_workflow_report"
+      ]
+    }
+  ],
+  "supplemental_evidence": [
+    {
+      "evidence_id": "EV-ADAPTER-2026-03-02",
+      "owner": "orchestrator",
+      "status": "archived",
+      "artifacts": [
+        "evidence/adapter_design_2026-03-02.md"
+      ],
+      "note": "Historical adapter-reuse draft kept only for traceability."
+    },
+    {
+      "evidence_id": "EV-INTERNAL-ONLY-2026-03-02",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "bin/mcp-aws-manager.js",
+        "bin/mcp-aws-manager-mcp.js",
+        "README.md",
+        "IMPLEMENTATION_INTEGRATIONS.md",
+        "MCP_DIFFERENTIATION.md"
+      ],
+      "note": "External AWS MCP backend dependency removed; internal execution path only."
+    },
+    {
+      "evidence_id": "EV-IMPL-2026-03-02",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "evidence/workflow_impl_2026-03-02.md",
+        "bin/mcp-aws-manager.js",
+        "bin/mcp-aws-manager-mcp.js",
+        "README.md",
+        "MCP_CLIENT_SETUP.md",
+        "IMPLEMENTATION_INTEGRATIONS.md",
+        "package.json"
+      ],
+      "note": "Workflow step-order implementation complete with internal inventory and runtime executor split."
+    },
+    {
+      "evidence_id": "EV-MULTISVC-2026-03-02",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "evidence/multiservice_inventory_2026-03-02.md",
+        "bin/mcp-aws-manager.js",
+        "bin/mcp-aws-manager-mcp.js",
+        "workflow.orflow.json",
+        "execution.contract.json",
+        "README.md",
+        "MCP_CLIENT_SETUP.md",
+        "IMPLEMENTATION_INTEGRATIONS.md",
+        "package.json"
+      ],
+      "note": "Expanded workflow and implementation scope from EC2/Lambda to multi-service operations inventory."
+    },
+    {
+      "evidence_id": "EV-GUI-DETAIL-2026-03-04",
+      "owner": "cli_output_formatter",
+      "status": "recorded",
+      "artifacts": [
+        "bin/mcp-aws-manager.js",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Enhanced GUI output with richer report sections and topology/relation diagrams plus downloadable report/evidence artifacts."
+    },
+    {
+      "evidence_id": "EV-DOC-AWS-2026-03-04",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "MCP_DIFFERENTIATION_KO.md",
+        "evidence/doc_aws_api_cli_mcp_2026-03-04.md",
+        "README.md",
+        "IMPLEMENTATION_INTEGRATIONS.md",
+        "MCP_DIFFERENTIATION.md",
+        "workflow.orflow.json",
+        "execution.contract.json",
+        "bin/mcp-aws-manager.js",
+        "bin/mcp-aws-manager-mcp.js"
+      ],
+      "note": "Consolidated API/CLI/MCP analysis content into MCP_DIFFERENTIATION_KO.md while preserving historical evidence note."
+    },
+    {
+      "evidence_id": "EV-GUI-TAB-FOCUS-2026-03-04",
+      "owner": "cli_output_formatter",
+      "status": "recorded",
+      "artifacts": [
+        "bin/mcp-aws-manager.js",
+        "README.md",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Introduced tab-based GUI, per-resource focused detail/diagram view, and timestamped filenames for all downloadable artifacts."
+    },
+    {
+      "evidence_id": "EV-ROADMAP-COVERAGE-2026-03-04",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "MCP_DIFFERENTIATION_KO.md",
+        "evidence/roadmap_coverage_2026-03-04.md",
+        "README.md",
+        "MCP_DIFFERENTIATION.md",
+        "workflow.orflow.json",
+        "execution.contract.json",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Roadmap and analysis references were consolidated into MCP_DIFFERENTIATION_KO.md."
+    },
+    {
+      "evidence_id": "EV-DOC-POSITIONING-2026-03-05",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "MCP_DIFFERENTIATION.md",
+        "README.md",
+        "evidence/doc_positioning_completion_2026-03-05.md",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Refined differentiation versus AWS managed and awslabs MCP options, and added concrete completion criteria for operations-focused roadmap closure."
+    },
+    {
+      "evidence_id": "EV-DOC-DIFF-KO-2026-03-05",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "MCP_DIFFERENTIATION_KO.md",
+        "README.md",
+        "evidence/doc_differentiation_ko_2026-03-05.md",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Added Korean differentiation guide to improve project-fit communication for Korean-speaking operators."
+    },
+    {
+      "evidence_id": "EV-IMPL-CONTRACT-RUNTIME-2026-03-05",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "bin/lib/mcp-server-core.js",
+        "bin/mcp-aws-manager.js",
+        "MCP_DIFFERENTIATION.md",
+        "MCP_DIFFERENTIATION_KO.md",
+        "evidence/impl_contract_runtime_2026-03-05.md",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Implemented structured MCP response contract, ACTION_REQUIRED metadata, snapshot profile tiers, run-linked evidence hashing, and updated EN/KO differentiation rationale."
+    },
+    {
+      "evidence_id": "EV-IMPL-P0-COMPLETE-2026-03-05",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "bin/lib/mcp-server-core.js",
+        "bin/mcp-aws-manager-mcp.js",
+        "scripts/smoke-clients.js",
+        "schemas/mcp-tool-response.schema.json",
+        "RESPONSE_COMPATIBILITY_POLICY.md",
+        "README.md",
+        "evidence/impl_p0_complete_2026-03-05.md",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Completed remaining P0 scope: runtime introspection, summary/detail discovery split, single-entry surface option, automated client smoke checks, and fixed response schema/policy docs."
+    },
+    {
+      "evidence_id": "EV-IMPL-OUTPUT-RENDERER-2026-03-05",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "bin/lib/output-presentation.js",
+        "bin/mcp-aws-manager.js",
+        "bin/lib/mcp-server-core.js",
+        "README.md",
+        "evidence/impl_output_renderer_2026-03-05.md",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Added output profile/fields/sections projection controls, renderer template switching, markdown/html renderer split, and rawNormalized enclosure guarantee."
+    },
+    {
+      "evidence_id": "EV-IMPL-OPS-HARDENING-2026-03-05",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "evidence/impl_ops_hardening_2026-03-05.md",
+        "bin/mcp-aws-manager.js",
+        "bin/lib/mcp-server-core.js",
+        "bin/lib/output-presentation.js",
+        "scripts/e2e-aws-scenarios.js",
+        "execution.test_cases.json",
+        "README.md",
+        "package.json",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Operational hardening complete: policy-aware routing, discover mutation confirmation gate, independent topology artifacts, incident webhook dispatch, governance persistence, and executable AWS E2E scenarios."
+    },
+    {
+      "evidence_id": "EV-IMPL-INTEGRATION-NOCODE-2026-03-05",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "bin/lib/integrations.js",
+        "bin/mcp-aws-manager.js",
+        "bin/lib/mcp-server-core.js",
+        "README.md",
+        "README_KO.md",
+        "MCP_DIFFERENTIATION.md",
+        "MCP_DIFFERENTIATION_KO.md",
+        "IMPLEMENTATION_INTEGRATIONS.md",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Implemented no-code external connector lifecycle, policy-pack mutation gating, discover runtime integration dispatch (incident/action_required), and synchronized EN/KO operator documentation."
+    },
+    {
+      "evidence_id": "EV-IMPL-EXTENDED-INVENTORY-2026-03-06",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "bin/mcp-aws-manager.js",
+        "bin/lib/mcp-server-core.js",
+        "README.md",
+        "README_KO.md",
+        "MCP_DIFFERENTIATION.md",
+        "MCP_DIFFERENTIATION_KO.md",
+        "package.json",
+        "package-lock.json",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Expanded inventory collectors and schemas to VPC/ECS/S3/IAM/KMS/CloudWatch, synchronized CLI/MCP/doc contracts, and validated via syntax checks plus strict E2E scenario run."
+    },
+    {
+      "evidence_id": "EV-IMPL-SERVICE-EXT-2026-03-06",
+      "owner": "orchestrator",
+      "status": "recorded",
+      "artifacts": [
+        "bin/mcp-aws-manager.js",
+        "bin/lib/mcp-server-core.js",
+        "bin/lib/output-presentation.js",
+        "README.md",
+        "README_KO.md",
+        "package.json",
+        "package-lock.json",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Added ACM/Kinesis/MSK inventory collectors, ACM certificate-expiry security analysis, and synchronized CLI/MCP options and EN/KO docs."
+    },
+    {
+      "evidence_id": "EV-IMPL-GATEWAY-TOOLMODEL-2026-03-06",
+      "owner": "tool_surface_router",
+      "status": "recorded",
+      "artifacts": [
+        "evidence/impl_gateway_tool_model_2026-03-06.md",
+        "bin/lib/mcp-server-core.js",
+        "bin/mcp-aws-manager-mcp.js",
+        "README.md",
+        "README_KO.md",
+        "MCP_CLIENT_SETUP.md",
+        "MCP_CLIENT_SETUP_KO.md",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Refactored MCP exposure to fixed gateway-first 3-tool model and synchronized EN/KO operator setup documentation."
+    },
+    {
+      "evidence_id": "EV-IMPL-GATEWAY-REFINE-2026-03-06",
+      "owner": "tool_surface_router",
+      "status": "recorded",
+      "artifacts": [
+        "evidence/impl_gateway_refactor_plan_2026-03-06.md",
+        "bin/lib/mcp-server-core.js",
+        "bin/mcp-aws-manager-mcp.js",
+        "README.md",
+        "README_KO.md",
+        "MCP_CLIENT_SETUP.md",
+        "MCP_CLIENT_SETUP_KO.md",
+        "workflow.orflow.json",
+        "execution.contract.json",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Completed gateway hardening: gateway-only registration, operation schema/detail unification, gateway_execute validation, normalized discovery/policy error contracts, mutation reversible journal metadata, retry count propagation, and workflow/doc synchronization."
+    },
+    {
+      "evidence_id": "EV-IMPL-GATEWAY-SINGLE-TARGET-2026-03-06",
+      "owner": "tool_surface_router",
+      "status": "recorded",
+      "artifacts": [
+        "evidence/impl_gateway_single_target_2026-03-06.md",
+        "bin/mcp-aws-manager.js",
+        "bin/mcp-aws-manager-mcp.js",
+        "bin/lib/mcp-server-core.js",
+        "README.md",
+        "README_KO.md",
+        "MCP_CLIENT_SETUP.md",
+        "MCP_CLIENT_SETUP_KO.md",
+        "IMPLEMENTATION_INTEGRATIONS.md",
+        "package.json",
+        "package-lock.json",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Simplified MCP delivery to one published MCP binary and one registration target by removing wrapper binaries and multi-target setup/doctor branching while preserving gateway 3-tool exposure."
+    },
+    {
+      "evidence_id": "EV-IMPL-AUTH-SSH-2026-03-06",
+      "owner": "config_validator",
+      "status": "recorded",
+      "artifacts": [
+        "evidence/impl_auth_oidc_bastion_2026-03-06.md",
+        "bin/mcp-aws-manager.js",
+        "bin/lib/mcp-server-core.js",
+        "README.md",
+        "README_KO.md",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Implemented first-class OIDC/WebIdentity auth routing for discover/mutation/AI-read paths and added Bastion/ProxyJump routing in manual SSH runtime snapshots with updated docs and validation."
+    },
+    {
+      "evidence_id": "EV-IMPL-APPLICATION-LAYER-2026-03-07",
+      "owner": "post_change_verifier",
+      "status": "recorded",
+      "artifacts": [
+        "evidence/impl_application_layer_2026-03-07.md",
+        "bin/mcp-aws-manager.js",
+        "bin/lib/mcp-server-core.js",
+        "bin/lib/output-presentation.js",
+        "README.md",
+        "README_KO.md",
+        "DECISION_LOG.md",
+        "EVIDENCE_INDEX.json"
+      ],
+      "note": "Expanded application-layer analysis to managed services and API exposure signals, synchronized gateway schema/docs, and verified syntax checks for core modules."
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+# Metheus / local agent artifacts
+.metheus/
+.codex/
+.cursor/
+
+# Secrets and local credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+
+# Dependency / build outputs
+node_modules/
+dist/
+build/
+coverage/
+*.log
+
+# MCP/AWS local runtime outputs
+.tmp_slack_mcp_*/
+.tmp-*.json
+.tmp-*.txt
+aws-inventory*.html
+aws-topology.json
+aws-relationships.json
+mcp-aws-governance-log.jsonl
+
+# Local test/pack artifacts
+.e2e-aws*/
+.npm-cache/
+pack-test/
+.tmp-pack-test/
+mcp-aws-manager-*.tgz
+
+# Exclude local evidence artifacts
+evidence/
