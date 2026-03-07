@@ -33,6 +33,7 @@ mcp-aws-governance-log.jsonl
 pack-test/
 .tmp-pack-test/
 mcp-aws-manager-*.tgz
+TEST_PLAN_KO.md
 
 # Exclude local evidence artifacts
 evidence/
