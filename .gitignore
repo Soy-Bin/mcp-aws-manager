@@ -1,8 +1,3 @@
-# Metheus / local agent artifacts
-.metheus/
-.codex/
-.cursor/
-
 # Secrets and local credentials
 .env
 .env.*
@@ -20,6 +15,8 @@ dist/
 build/
 coverage/
 *.log
+__pycache__/
+*.pyc
 
 # MCP/AWS local runtime outputs
 .tmp_slack_mcp_*/
