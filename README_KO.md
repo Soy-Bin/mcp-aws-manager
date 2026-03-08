@@ -4,13 +4,32 @@ SSM 우선(SSM-first) 방식의 AWS 운영 CLI + MCP stdio 서버입니다.
 
 이 패키지는 AWS 운영 작업(인벤토리/런타임/조치)을 정규화된 응답 스키마와 `ACTION_REQUIRED` 가이드로 제공합니다. 단순 AWS CLI 래퍼가 아니라, 에이전트 친화적인 운영 워크플로우 실행을 목표로 합니다.
 
-## 빠른 시작
+## 에이전트 기준 빠른 시작
+
+에이전트 환경에서는 아래 순서를 기본 플로우로 사용하세요.
 
 ```bash
 npm install -g mcp-aws-manager
-mcp-aws-manager
+mcp-aws-manager --version
+mcp-aws-manager setup --force
 mcp-aws-manager doctor
-mcp-aws-manager discover --profiles default --no-progress
+```
+
+에이전트 예시 프롬프트:
+
+아래처럼 자연어로 요청하면, 에이전트가 필요 시 조회/분석 단계를 실행합니다.
+
+```text
+AWS 서버 상태 전체를 최신으로 점검해서 요약해주세요.
+```
+
+이후에는 이렇게 요청해보세요.
+
+```text
+AWS 서버 상태를 지난 점검 결과와 비교해서 달라진 항목만 알려주세요.
+```
+```text
+AWS 서버의 상태를 필수 조치 및 주요 경고 사항을 중심으로 우선순위에 따라 요약해주세요.
 ```
 
 ## 무엇을 제공하나요
@@ -39,7 +58,7 @@ mcp-aws-manager discover --profiles default --no-progress
 
 비교/경계는 아래 문서를 참고하세요.
 
-- `MCP_DIFFERENTIATION.md`
+- `docs/MCP_DIFFERENTIATION.md`
 
 ## 빠른 비교 요약
 
@@ -51,7 +70,7 @@ mcp-aws-manager discover --profiles default --no-progress
 | 응답 계약 | 정규화(`ok/summary/records/requiredActions/meta`) | 구현마다 상이 |
 | 적합한 상황 | 반복 가능한 운영 루프 + 운영자 가이드 필요 | 탐색/실험 위주의 광범위 API 접근 |
 
-상세 근거와 경계는 `MCP_DIFFERENTIATION.md`, `MCP_DIFFERENTIATION_KO.md`를 참고하세요.
+상세 근거와 경계는 `docs/MCP_DIFFERENTIATION.md`, `docs/MCP_DIFFERENTIATION_KO.md`를 참고하세요.
 
 ## API 커버리지 스냅샷
 
@@ -142,20 +161,34 @@ mcp-aws-manager
 bootstrap/setup 기본 동작은 단일 서버 1개를 등록합니다.
 
 - `mcp-aws-manager` (single-entry, `--surface all`)
+- 런타임 커맨드는 호스트 안정성을 위해 자동으로 해석됩니다.
+- Windows 우선순위: 절대경로 `mcp-aws-manager-mcp.cmd`
+- macOS/Linux 우선순위: 절대경로 `mcp-aws-manager-mcp` 바이너리
+- 폴백: `node <installed-package>/bin/mcp-aws-manager-mcp.js`
+- 최종 폴백(npx 임시 실행 컨텍스트): 버전 고정 `npx -y -p mcp-aws-manager@<version> mcp-aws-manager-mcp`
 
 명시적 등록 예시:
 
 ```bash
 mcp-aws-manager setup
-mcp-aws-manager setup --clients codex,claude
-mcp-aws-manager setup --clients cursor,windsurf,antigravity
+mcp-aws-manager setup --clients cursor
+mcp-aws-manager setup --clients codex
+mcp-aws-manager setup --clients claude
 ```
+
+기본 동작(`--clients` 없이 `setup`/`bootstrap`)은 설치된 클라이언트를 자동 감지해, 감지된 CLI만 등록합니다.
+
+호환성 참고:
+- Cursor는 `cursor mcp ...` 호출 부작용(편집기 탭 열림)을 피하기 위해 MCP 설정 파일(`~/.cursor/mcp.json` + 플랫폼 사용자 설정 경로) 동기화 방식으로 등록합니다.
+- 다른 에디터형 클라이언트가 안정적인 CLI `mcp` 하위명령을 제공하지 않으면, `setup`/`doctor`는 위험한 하위명령 실행 대신 `manual configuration required`를 반환합니다.
 
 2. 상태 점검:
 
 ```bash
 mcp-aws-manager doctor
 ```
+
+기본 동작(`--clients` 없이 `doctor`)은 설치된 클라이언트를 자동 감지하고, 미설치 CLI는 skip 처리합니다.
 
 3. AWS 인증 설정(권장: SSO):
 
@@ -232,7 +265,22 @@ mcp-aws-manager discover --profiles default --html-out ./inventory.html --open-h
 }
 ```
 
-2) 전역 npm 설치:
+2) 전역 npm 설치(수동 대체 경로):
+
+Windows(권장):
+
+```json
+{
+  "mcpServers": {
+    "mcp-aws-manager": {
+      "command": "C:\\Users\\<user>\\AppData\\Roaming\\npm\\mcp-aws-manager-mcp.cmd",
+      "args": ["--surface", "all"]
+    }
+  }
+}
+```
+
+macOS/Linux:
 
 ```json
 {
@@ -490,7 +538,7 @@ Discover 연산 참고:
   - `rawNormalized` (재처리 안정성을 위해 항상 포함)
   - `schema` / `schemaVersion`
 - 계약 스키마: `schemas/mcp-tool-response.schema.json`
-- 호환성 정책: `RESPONSE_COMPATIBILITY_POLICY.md`
+- 호환성 정책: `docs/RESPONSE_COMPATIBILITY_POLICY.md`
 
 <details>
 <summary>상세 AWS 인증 설정 (SSO vs Access Key)</summary>
@@ -936,16 +984,14 @@ E2E 러너 검증 항목:
 ## 관련 문서
 
 문서 상태:
-- Canonical(구현과 동기화 필수): `README.md`, `RESPONSE_COMPATIBILITY_POLICY.md`
-- Reference(상세/비교 참고): `IMPLEMENTATION_INTEGRATIONS.md`, `MCP_DIFFERENTIATION.md`, `MCP_DIFFERENTIATION_KO.md`, `AGENT_WORKING_CONTEXT_KO.md`, `RECORDS_FIELD_REFERENCE_KO.md`
+- Canonical(구현과 동기화 필수): `README.md`, `docs/RESPONSE_COMPATIBILITY_POLICY.md`
+- Reference(상세/비교 참고): `docs/IMPLEMENTATION_INTEGRATIONS.md`, `docs/MCP_DIFFERENTIATION.md`, `docs/MCP_DIFFERENTIATION_KO.md`, `workflow/AGENT_WORKING_CONTEXT_KO.md`, `docs/RECORDS_FIELD_REFERENCE_KO.md`
 
 - `README_KO.md`: 한국어 개요/빠른 시작
-- `IMPLEMENTATION_INTEGRATIONS.md`: API/CLI 연동 인벤토리
-- `MCP_DIFFERENTIATION.md`: AWS MCP 대안 대비 차별점
-- `MCP_DIFFERENTIATION_KO.md`: 한국어 차별화/선택 가이드
-- `AGENT_WORKING_CONTEXT_KO.md`: 에이전트 협업 시 불변 원칙/작업 루프/operationId 빠른 참조
-- `RECORDS_FIELD_REFERENCE_KO.md`: `records[]` 전수 필드(292개) 레퍼런스
-- `RESPONSE_COMPATIBILITY_POLICY.md`: 응답 스키마/버전 호환 정책
+- `docs/IMPLEMENTATION_INTEGRATIONS.md`: API/CLI 연동 인벤토리
+- `docs/MCP_DIFFERENTIATION.md`: AWS MCP 대안 대비 차별점
+- `docs/MCP_DIFFERENTIATION_KO.md`: 한국어 차별화/선택 가이드
+- `workflow/AGENT_WORKING_CONTEXT_KO.md`: 에이전트 협업 시 불변 원칙/작업 루프/operationId 빠른 참조
+- `docs/RECORDS_FIELD_REFERENCE_KO.md`: `records[]` 전수 필드(292개) 레퍼런스
+- `docs/RESPONSE_COMPATIBILITY_POLICY.md`: 응답 스키마/버전 호환 정책
 - `schemas/mcp-tool-response.schema.json`: 표준 도구 응답 JSON 스키마
-
-

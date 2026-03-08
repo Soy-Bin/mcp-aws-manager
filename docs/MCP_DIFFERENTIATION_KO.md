@@ -474,10 +474,11 @@ awslabs `aws-api-mcp-server`를 선택할 때:
 
 ## 관련 문서
 
-- `README.md`
-- `README_KO.md`
+- `../README.md`
+- `../README_KO.md`
 - `IMPLEMENTATION_INTEGRATIONS.md`
 - `RESPONSE_COMPATIBILITY_POLICY.md`
+
 
 
 

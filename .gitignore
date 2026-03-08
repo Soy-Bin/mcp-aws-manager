@@ -30,25 +30,11 @@ mcp-aws-governance-log.jsonl
 .e2e-aws*/
 .npm-cache/
 pack-test/
+pack-verify/
 .tmp-pack-test/
 mcp-aws-manager-*.tgz
-TEST_PLAN_KO.md
-
-# Exclude local evidence artifacts
-evidence/
 
 # Agent working artifacts
-AGENDA_INITIAL.md
 AGENTS.md
 CLAUDE.md
-DECISION_LOG.md
-EVIDENCE_INDEX.json
-JSON_ARTIFACTS_GUIDE.md
-execution.contract.json
-execution.test_cases.json
-export.quality_report.json
-prompt.context.json
-podium.runbook.json
-manifest.json
-workflow.orflow.json
-AGENT_WORKING_CONTEXT_KO.md
+workflow/

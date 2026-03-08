@@ -4,13 +4,33 @@ AWS operations CLI + MCP stdio server (SSM-first).
 
 This package orchestrates AWS operations (inventory/runtime/remediation) with a normalized output schema and `ACTION_REQUIRED` guidance. It is not a plain AWS CLI wrapper.
 
-## TL;DR
+## Agent-First Quick Start
+
+Use this as the default flow for agent environments:
 
 ```bash
 npm install -g mcp-aws-manager
-mcp-aws-manager
+mcp-aws-manager --version
+mcp-aws-manager setup --force
 mcp-aws-manager doctor
-mcp-aws-manager discover --profiles default --no-progress
+```
+
+Agent Prompt Examples:
+
+Ask in natural language like below; the agent should run fetch/analysis steps as needed.
+
+```text
+Give me a fresh full AWS server status summary.
+```
+
+Then try requests like:
+
+```text
+Compare current AWS server status with the previous check and show only what changed.
+```
+
+```text
+Summarize AWS server status with required actions and high-impact warnings in priority order.
 ```
 
 ## What It Does
@@ -39,7 +59,7 @@ Use `mcp-aws-manager` when you need an operations workflow MCP, not just generic
 
 See detailed comparison and product boundaries in:
 
-- `MCP_DIFFERENTIATION.md`
+- `docs/MCP_DIFFERENTIATION.md`
 
 ## Quick Comparison
 
@@ -51,7 +71,7 @@ See detailed comparison and product boundaries in:
 | Response contract | Normalized (`ok/summary/records/requiredActions/meta`) | Varies by implementation |
 | Best fit | Reproducible ops loops with operator guidance | Exploratory or wide API probing |
 
-For full rationale and boundaries, see `MCP_DIFFERENTIATION.md` and `MCP_DIFFERENTIATION_KO.md`.
+For full rationale and boundaries, see `docs/MCP_DIFFERENTIATION.md` and `docs/MCP_DIFFERENTIATION_KO.md`.
 
 ## API Coverage Snapshot
 
@@ -142,20 +162,34 @@ mcp-aws-manager
 Bootstrap registers the default single MCP server for detected clients:
 
 - `mcp-aws-manager` (single-entry, `--surface all`)
+- Runtime command is auto-resolved for host stability.
+- Windows priority: absolute `mcp-aws-manager-mcp.cmd`
+- macOS/Linux priority: absolute `mcp-aws-manager-mcp` binary
+- Fallback: `node <installed-package>/bin/mcp-aws-manager-mcp.js`
+- Last fallback (ephemeral npx context): pinned `npx -y -p mcp-aws-manager@<version> mcp-aws-manager-mcp`
 
 Optional explicit registration:
 
 ```bash
 mcp-aws-manager setup
-mcp-aws-manager setup --clients codex,claude
-mcp-aws-manager setup --clients cursor,windsurf,antigravity
+mcp-aws-manager setup --clients cursor
+mcp-aws-manager setup --clients codex
+mcp-aws-manager setup --clients claude
 ```
+
+Default behavior (`setup`/`bootstrap` without `--clients`) auto-detects installed clients and registers only detected CLIs.
+
+Compatibility note:
+- Cursor is registered through MCP config file sync (`~/.cursor/mcp.json` and platform user config path) to avoid editor tab side effects from `cursor mcp ...`.
+- If another editor-style client does not expose stable CLI `mcp` subcommands, `setup`/`doctor` returns `manual configuration required` instead of running unsafe subcommands.
 
 2. Health check:
 
 ```bash
 mcp-aws-manager doctor
 ```
+
+Default behavior (`doctor` without `--clients`) auto-detects installed clients and skips non-installed CLIs.
 
 3. Configure AWS auth (SSO recommended):
 
@@ -231,7 +265,22 @@ Use this only when automatic `bootstrap/setup` registration is unavailable.
 }
 ```
 
-2) Global npm install:
+2) Global npm install (manual fallback):
+
+Windows (recommended):
+
+```json
+{
+  "mcpServers": {
+    "mcp-aws-manager": {
+      "command": "C:\\Users\\<user>\\AppData\\Roaming\\npm\\mcp-aws-manager-mcp.cmd",
+      "args": ["--surface", "all"]
+    }
+  }
+}
+```
+
+macOS/Linux:
 
 ```json
 {
@@ -489,7 +538,7 @@ Common `ACTION_REQUIRED` codes:
   - `rawNormalized` (always included for re-processing stability)
   - `schema` / `schemaVersion`
 - Contract schema: `schemas/mcp-tool-response.schema.json`
-- Compatibility policy: `RESPONSE_COMPATIBILITY_POLICY.md`
+- Compatibility policy: `docs/RESPONSE_COMPATIBILITY_POLICY.md`
 
 <details>
 <summary>Detailed AWS Auth Setup (SSO vs Access Key)</summary>
@@ -942,15 +991,14 @@ Manual fallback mode:
 ## Related Docs
 
 Document status:
-- Canonical (keep synchronized with implementation): `README.md`, `RESPONSE_COMPATIBILITY_POLICY.md`
-- Reference (detail/positioning): `IMPLEMENTATION_INTEGRATIONS.md`, `MCP_DIFFERENTIATION.md`, `MCP_DIFFERENTIATION_KO.md`, `AGENT_WORKING_CONTEXT_KO.md`, `RECORDS_FIELD_REFERENCE_KO.md`
+- Canonical (keep synchronized with implementation): `README.md`, `docs/RESPONSE_COMPATIBILITY_POLICY.md`
+- Reference (detail/positioning): `docs/IMPLEMENTATION_INTEGRATIONS.md`, `docs/MCP_DIFFERENTIATION.md`, `docs/MCP_DIFFERENTIATION_KO.md`, `workflow/AGENT_WORKING_CONTEXT_KO.md`, `docs/RECORDS_FIELD_REFERENCE_KO.md`
 
 - `README_KO.md`: Korean overview and quick start
-- `IMPLEMENTATION_INTEGRATIONS.md`: API/CLI integration inventory
-- `MCP_DIFFERENTIATION.md`: differentiation from existing AWS MCP servers
-- `MCP_DIFFERENTIATION_KO.md`: Korean differentiation guide and selection criteria
-- `AGENT_WORKING_CONTEXT_KO.md`: agent-focused implementation invariants, gateway loop, and operation catalog quick reference
-- `RECORDS_FIELD_REFERENCE_KO.md`: full `records[]` field reference (292 fields)
-- `RESPONSE_COMPATIBILITY_POLICY.md`: response schema/version compatibility rules
+- `docs/IMPLEMENTATION_INTEGRATIONS.md`: API/CLI integration inventory
+- `docs/MCP_DIFFERENTIATION.md`: differentiation from existing AWS MCP servers
+- `docs/MCP_DIFFERENTIATION_KO.md`: Korean differentiation guide and selection criteria
+- `workflow/AGENT_WORKING_CONTEXT_KO.md`: agent-focused implementation invariants, gateway loop, and operation catalog quick reference
+- `docs/RECORDS_FIELD_REFERENCE_KO.md`: full `records[]` field reference (292 fields)
+- `docs/RESPONSE_COMPATIBILITY_POLICY.md`: response schema/version compatibility rules
 - `schemas/mcp-tool-response.schema.json`: canonical tool response JSON schema
-

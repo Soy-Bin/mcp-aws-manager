@@ -52,6 +52,8 @@ const APP_ANALYSIS_MEM_HIGH_PCT = 90;
 const ACM_EXPIRING_SOON_DAYS = 30;
 const DEFAULT_SERVER_NAME = "mcp-aws-manager";
 const DEFAULT_MCP_COMMAND = "mcp-aws-manager-mcp";
+const DEFAULT_MCP_COMMAND_ENTRY = path.resolve(__dirname, "mcp-aws-manager-mcp.js");
+const PACKAGE_JSON_PATH = path.resolve(__dirname, "..", "package.json");
 const DEFAULT_HTML_REPORT_NAME = "aws-inventory.html";
 const DEFAULT_TOPOLOGY_REPORT_NAME = "aws-topology.json";
 const DEFAULT_RELATIONSHIPS_REPORT_NAME = "aws-relationships.json";
@@ -59,6 +61,7 @@ const DEFAULT_GOVERNANCE_LOG_NAME = "mcp-aws-governance-log.jsonl";
 const DEFAULT_INCIDENT_REPORT_NAME = "incident-escalation.json";
 const DEFAULT_ENTERPRISE_POLICY_NAME = "enterprise-policy.json";
 const SUPPORTED_CLIENTS = new Set(["codex", "claude", "cursor", "windsurf", "antigravity"]);
+const EDITOR_STYLE_CLIENTS = new Set(["cursor", "windsurf", "antigravity"]);
 const INTERNAL_BACKEND_ID = "internal";
 const AUTH_MODES = Object.freeze(["auto", "profile", "web-identity"]);
 const SNAPSHOT_PROFILES = Object.freeze({
@@ -154,6 +157,7 @@ const REQUIRED_ACTION_DEFAULTS = Object.freeze({
 const POLICY_PACK_NAMES = Object.keys(POLICY_PACKS);
 const ASSUMED_PROFILE_PREFIX = "assume-role://";
 const assumeRoleProviderCache = new Map();
+let packageVersionCache = null;
 
 function eprint(msg) {
   process.stderr.write(String(msg) + "\n");
@@ -185,6 +189,200 @@ function parseCsv(raw) {
     .map((v) => v.trim())
     .filter(Boolean);
   return list.length ? list : null;
+}
+
+function pathCompareKey(value) {
+  const resolved = path.resolve(String(value || ""));
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+function uniquePaths(values) {
+  const out = [];
+  const seen = new Set();
+  for (const raw of Array.isArray(values) ? values : []) {
+    const text = String(raw || "").trim();
+    if (!text) continue;
+    const key = pathCompareKey(text);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(path.resolve(text));
+  }
+  return out;
+}
+
+function readPathEnvDirs() {
+  const raw = process.env.PATH || process.env.Path || process.env.path || "";
+  if (!raw) return [];
+  return String(raw)
+    .split(path.delimiter)
+    .map((item) => String(item || "").trim())
+    .filter(Boolean);
+}
+
+function fileExists(filePath) {
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch (_error) {
+    return false;
+  }
+}
+
+function readCurrentPackageVersion() {
+  if (packageVersionCache) return packageVersionCache;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(PACKAGE_JSON_PATH, "utf8"));
+    const value = String(parsed && parsed.version ? parsed.version : "").trim();
+    packageVersionCache = value || "latest";
+  } catch (_error) {
+    packageVersionCache = "latest";
+  }
+  return packageVersionCache;
+}
+
+function isLikelyNpxCachePath(filePath) {
+  const normalized = String(filePath || "")
+    .replace(/\\/g, "/")
+    .toLowerCase();
+  return normalized.includes("/_npx/");
+}
+
+function lookupCommandInPath(commandName) {
+  const bin = String(commandName || "").trim();
+  if (!bin) return null;
+  const lookupTool = process.platform === "win32" ? "where.exe" : "which";
+  try {
+    const run = spawnSync(lookupTool, [bin], {
+      stdio: "pipe",
+      encoding: "utf8",
+      shell: false,
+      timeout: 2500,
+      windowsHide: true
+    });
+    if (!run || run.status !== 0) return null;
+    const lines = String(run.stdout || "")
+      .split(/\r?\n/)
+      .map((line) => String(line || "").trim())
+      .filter(Boolean);
+    for (const line of lines) {
+      const resolved = path.resolve(line);
+      if (fileExists(resolved)) return resolved;
+    }
+  } catch (_error) {
+    return null;
+  }
+  return null;
+}
+
+function resolveNpxCommandBinary() {
+  if (process.platform === "win32") {
+    const nodeDir = path.dirname(path.resolve(String(process.execPath || "")));
+    const bundled = path.join(nodeDir, "npx.cmd");
+    if (fileExists(bundled)) return bundled;
+    return lookupCommandInPath("npx.cmd") || lookupCommandInPath("npx") || "npx";
+  }
+  return lookupCommandInPath("npx") || "npx";
+}
+
+function resolveWindowsMcpCommand() {
+  if (process.platform !== "win32") return null;
+
+  const fromPathCmd = lookupCommandInPath(`${DEFAULT_MCP_COMMAND}.cmd`);
+  if (fromPathCmd) {
+    return { mcpCommand: fromPathCmd, mcpArgs: [], resolution: "windows-cmd-path" };
+  }
+
+  const packageRoot = path.resolve(__dirname, "..");
+  const nodeModulesDir = path.dirname(packageRoot);
+  const npmRootCandidate = path.dirname(nodeModulesDir);
+  const npmPrefix = envText("npm_config_prefix");
+  const appData = envText("APPDATA");
+  const candidateDirs = uniquePaths([
+    path.join(nodeModulesDir, ".bin"),
+    npmRootCandidate,
+    npmPrefix ? path.resolve(expandHome(npmPrefix)) : null,
+    appData ? path.join(path.resolve(appData), "npm") : null,
+    ...readPathEnvDirs()
+  ]);
+
+  for (const dirPath of candidateDirs) {
+    const candidate = path.join(dirPath, `${DEFAULT_MCP_COMMAND}.cmd`);
+    if (!fileExists(candidate)) continue;
+    return { mcpCommand: candidate, mcpArgs: [], resolution: "windows-cmd-absolute" };
+  }
+
+  const fromPathGeneric = lookupCommandInPath(DEFAULT_MCP_COMMAND);
+  if (fromPathGeneric && fromPathGeneric.toLowerCase().endsWith(".cmd")) {
+    return { mcpCommand: fromPathGeneric, mcpArgs: [], resolution: "windows-cmd-generic" };
+  }
+  return null;
+}
+
+function resolvePosixMcpCommand() {
+  if (process.platform === "win32") return null;
+
+  const fromPath = lookupCommandInPath(DEFAULT_MCP_COMMAND);
+  if (fromPath) {
+    return { mcpCommand: fromPath, mcpArgs: [], resolution: "posix-path-absolute" };
+  }
+
+  const packageRoot = path.resolve(__dirname, "..");
+  const localBin = path.join(path.dirname(packageRoot), ".bin", DEFAULT_MCP_COMMAND);
+  if (fileExists(localBin)) {
+    return { mcpCommand: localBin, mcpArgs: [], resolution: "posix-local-bin" };
+  }
+  return null;
+}
+
+function resolveNodeScriptMcpTarget() {
+  if (!fileExists(DEFAULT_MCP_COMMAND_ENTRY)) return null;
+  const nodeBin = path.resolve(String(process.execPath || ""));
+  if (!fileExists(nodeBin)) return null;
+  const ephemeral = isLikelyNpxCachePath(DEFAULT_MCP_COMMAND_ENTRY);
+  return {
+    mcpCommand: nodeBin,
+    mcpArgs: [DEFAULT_MCP_COMMAND_ENTRY],
+    resolution: ephemeral ? "node-script-ephemeral" : "node-script-absolute",
+    ephemeral
+  };
+}
+
+function resolveNpxMcpTarget() {
+  const npxCommand = resolveNpxCommandBinary();
+  if (!npxCommand) return null;
+  const version = readCurrentPackageVersion();
+  return {
+    mcpCommand: npxCommand,
+    mcpArgs: ["-y", "-p", `mcp-aws-manager@${version}`, DEFAULT_MCP_COMMAND],
+    resolution: "npx-pinned"
+  };
+}
+
+function resolveDefaultRegistrationTarget() {
+  const serverName = DEFAULT_SERVER_NAME;
+  const windowsCmdTarget = resolveWindowsMcpCommand();
+  const posixTarget = resolvePosixMcpCommand();
+  const nodeScriptTarget = resolveNodeScriptMcpTarget();
+  const npxTarget = resolveNpxMcpTarget();
+
+  if (process.platform === "win32") {
+    if (windowsCmdTarget) return { serverName, ...windowsCmdTarget };
+    if (nodeScriptTarget && !nodeScriptTarget.ephemeral) return { serverName, ...nodeScriptTarget };
+    if (npxTarget) return { serverName, ...npxTarget };
+    if (nodeScriptTarget) return { serverName, ...nodeScriptTarget };
+    return { serverName, mcpCommand: DEFAULT_MCP_COMMAND, mcpArgs: [], resolution: "path-default" };
+  }
+
+  if (posixTarget) return { serverName, ...posixTarget };
+  if (nodeScriptTarget && !nodeScriptTarget.ephemeral) return { serverName, ...nodeScriptTarget };
+  if (npxTarget) return { serverName, ...npxTarget };
+  if (nodeScriptTarget) return { serverName, ...nodeScriptTarget };
+  return { serverName, mcpCommand: DEFAULT_MCP_COMMAND, mcpArgs: [], resolution: "path-default" };
+}
+
+function registrationTargetHelpArgs(target) {
+  const args = Array.isArray(target && target.mcpArgs) ? target.mcpArgs.slice() : [];
+  args.push("--help");
+  return args;
 }
 
 function parseShardSpec(raw, label) {
@@ -483,6 +681,11 @@ function resolveDefaultHtmlOutPath() {
     }
   }
 
+  const cwd = path.resolve(process.cwd());
+  if (!isLikelyProtectedInstallDir(cwd) && isWritableDirectory(cwd)) {
+    return path.join(cwd, DEFAULT_HTML_REPORT_NAME);
+  }
+
   const home = os.homedir();
   if (isWritableDirectory(home)) {
     return path.join(home, DEFAULT_HTML_REPORT_NAME);
@@ -526,6 +729,8 @@ function usageText() {
   return [
     "Usage:",
     "  mcp-aws-manager",
+    "  mcp-aws-manager version",
+    "  mcp-aws-manager --version",
     "  mcp-aws-manager bootstrap [options]",
     "  mcp-aws-manager setup [options]",
     "  mcp-aws-manager doctor [options]",
@@ -537,6 +742,7 @@ function usageText() {
     "SSM-first AWS inventory/runtime collector (EC2/Lambda/ALB/ASG/RDS/ElastiCache/Route53 + VPC/ECS/S3/IAM/KMS/CloudWatch/CloudTrail/Config/ECR/DynamoDB/SNS/SQS/Budgets/CostAnomaly + EBS/EFS/EKS/APIGateway/CloudFront/WAF/Shield/StepFunctions/CloudWatchLogs/X-Ray/Inspector2/Redshift/OpenSearch/Organizations/ControlTower + ACM/Kinesis/MSK) plus MCP client setup helper.",
     "",
     "Commands:",
+    "  version                 Print CLI package version",
     "  bootstrap               Ensure mcp-aws-manager MCP server is registered (default command)",
     "  setup                   Register/re-register MCP server for supported clients",
     "  doctor                  Check install and registration health",
@@ -545,8 +751,8 @@ function usageText() {
     "  discover                Run multi-service inventory workflow (EC2/Lambda/ALB/ASG/RDS/ElastiCache/Route53 + VPC/ECS/S3/IAM/KMS/CloudWatch + extended platform/security/analytics services)",
     "",
     "Setup/Bootstrap/Doctor options:",
-    "  (fixed target: mcp-aws-manager => mcp-aws-manager-mcp)",
-    `  --clients <${clientList}>        (default: codex,claude)`,
+    "  (target: mcp-aws-manager => auto-resolved runtime command for mcp-aws-manager-mcp)",
+    `  --clients <${clientList}>        (default: auto-detect installed clients)`,
     "  --force                         (setup/bootstrap only; always remove then add)",
     "  -h, --help",
     "",
@@ -714,7 +920,7 @@ function usageText() {
     "  --ssh-bastion-user <user>",
     "  --ssh-bastion-port <port>         (default: 22)",
     "  --ssh-bastion-pem-path <path>     (optional bastion-only key path)",
-    "  --html-out <path>                 (default: auto -> workspace/home aws-inventory.html)",
+    "  --html-out <path>                 (default: auto -> workspace/cwd/home aws-inventory.html)",
     "  --topology-out <path>             (default: auto -> workspace/home aws-topology.json)",
     "  --relationships-out <path>        (default: auto -> workspace/home aws-relationships.json)",
     "  --governance-log <path>           (default: auto -> workspace/home mcp-aws-governance-log.jsonl)",
@@ -798,6 +1004,9 @@ function parseCommand(argv) {
   }
 
   const first = String(args[0] || "");
+  if (first === "-v" || first === "--version" || first === "version") {
+    return { command: "version", args: [] };
+  }
   if (first === "-h" || first === "--help") {
     return { command: "help", args: [] };
   }
@@ -873,10 +1082,13 @@ function parseRegistrationArgs(argv, opts = {}) {
     return { help: true };
   }
 
+  const defaultTarget = resolveDefaultRegistrationTarget();
+  const clientsExplicit = Boolean(options.clients && String(options.clients).trim());
   return {
     help: false,
-    targets: [{ serverName: DEFAULT_SERVER_NAME, mcpCommand: DEFAULT_MCP_COMMAND, mcpArgs: [] }],
-    clients: options.clients ? parseClients(options.clients) : ["codex", "claude"],
+    targets: [defaultTarget],
+    clients: options.clients ? parseClients(options.clients) : Array.from(SUPPORTED_CLIENTS),
+    clientsExplicit,
     force: options.force
   };
 }
@@ -2105,6 +2317,17 @@ function listLocalAwsProfiles() {
 }
 
 function runCLICommand(cliBin, args, options = {}) {
+  // Some editor-style CLIs no longer reliably support `<cli> mcp ...`.
+  // Calling it can open editor tabs named like "mcp", "add", "get".
+  const normalizedCli = String(cliBin || "").toLowerCase();
+  if (EDITOR_STYLE_CLIENTS.has(normalizedCli) && Array.isArray(args) && String(args[0] || "").toLowerCase() === "mcp") {
+    return {
+      status: 2,
+      stdout: "",
+      stderr: `${normalizedCli} mcp subcommand is disabled in automation mode; use client MCP settings registration`
+    };
+  }
+
   const execOptions = {
     cwd: process.cwd(),
     env: process.env,
@@ -2145,13 +2368,232 @@ function commandExists(bin, checkArgs) {
 }
 
 function clientHelpAttempts(cliBin) {
-  if (cliBin === "cursor" || cliBin === "windsurf" || cliBin === "antigravity") {
+  if (EDITOR_STYLE_CLIENTS.has(String(cliBin || "").toLowerCase())) {
     return [
-      ["mcp", "--help"],
       ["--help"]
     ];
   }
   return [["mcp", "--help"]];
+}
+
+function normalizeComparableText(value) {
+  const text = String(value == null ? "" : value).trim();
+  return process.platform === "win32" ? text.toLowerCase() : text;
+}
+
+function normalizeComparableArgs(args) {
+  return Array.isArray(args) ? args.map((arg) => normalizeComparableText(arg)) : [];
+}
+
+function dedupePaths(paths) {
+  const seen = new Set();
+  const out = [];
+  for (const candidate of paths) {
+    const resolved = path.resolve(String(candidate || ""));
+    const key = normalizeComparableText(resolved);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(resolved);
+  }
+  return out;
+}
+
+function cursorMcpConfigCandidates() {
+  const explicitPath = envText("CURSOR_MCP_CONFIG_PATH");
+  if (explicitPath) {
+    return dedupePaths([path.resolve(explicitPath)]);
+  }
+
+  const home = os.homedir();
+  const candidates = [
+    path.join(home, ".cursor", "mcp.json")
+  ];
+
+  if (process.platform === "win32") {
+    const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
+    candidates.push(path.join(appData, "Cursor", "User", "mcp.json"));
+  } else if (process.platform === "darwin") {
+    candidates.push(path.join(home, "Library", "Application Support", "Cursor", "User", "mcp.json"));
+  } else {
+    candidates.push(path.join(home, ".config", "Cursor", "User", "mcp.json"));
+  }
+
+  return dedupePaths(candidates);
+}
+
+function cursorMcpConfigPath() {
+  const candidates = cursorMcpConfigCandidates();
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return candidates[0];
+}
+
+function parseCursorMcpConfigContent(raw, filePath) {
+  const normalizedRaw = String(raw || "").replace(/^\uFEFF/, "");
+  if (!normalizedRaw.trim()) {
+    return { ok: true, data: { mcpServers: {} } };
+  }
+  try {
+    const parsed = JSON.parse(normalizedRaw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return { ok: false, error: `Cursor MCP config must be a JSON object. (${filePath})` };
+    }
+    const mcpServers = parsed.mcpServers && typeof parsed.mcpServers === "object" && !Array.isArray(parsed.mcpServers)
+      ? parsed.mcpServers
+      : {};
+    return { ok: true, data: { ...parsed, mcpServers } };
+  } catch (error) {
+    return {
+      ok: false,
+      error: `Failed to parse Cursor MCP config: ${error && error.message ? error.message : String(error)} (${filePath})`
+    };
+  }
+}
+
+function readCursorMcpConfig() {
+  const candidates = cursorMcpConfigCandidates();
+  const errors = [];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      const raw = fs.readFileSync(candidate, "utf8");
+      const parsed = parseCursorMcpConfigContent(raw, candidate);
+      if (!parsed.ok) {
+        errors.push(parsed.error);
+        continue;
+      }
+      return {
+        ok: true,
+        filePath: candidate,
+        exists: true,
+        data: parsed.data,
+        candidates
+      };
+    } catch (error) {
+      errors.push(`Failed to read Cursor MCP config: ${error && error.message ? error.message : String(error)} (${candidate})`);
+    }
+  }
+
+  if (errors.length) {
+    return {
+      ok: false,
+      filePath: candidates[0],
+      error: errors.join("; ")
+    };
+  }
+
+  return { ok: true, filePath: candidates[0], exists: false, data: { mcpServers: {} }, candidates };
+}
+
+function writeCursorMcpConfig(filePath, data, mirrorPaths = []) {
+  const allPaths = dedupePaths([filePath, ...(Array.isArray(mirrorPaths) ? mirrorPaths : [])]);
+  const written = [];
+  const mirrorFailures = [];
+
+  for (let i = 0; i < allPaths.length; i += 1) {
+    const currentPath = allPaths[i];
+    try {
+      fs.mkdirSync(path.dirname(currentPath), { recursive: true });
+      fs.writeFileSync(currentPath, JSON.stringify(data, null, 2) + "\n", "utf8");
+      written.push(currentPath);
+    } catch (error) {
+      const message = `${currentPath}: ${error && error.message ? error.message : String(error)}`;
+      if (i === 0) {
+        throw new Error(message);
+      }
+      mirrorFailures.push(message);
+    }
+  }
+
+  return { written, mirrorFailures };
+}
+
+function cursorRegistrationMatches(entry, mcpCommand, mcpArgs = []) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) return false;
+  const entryCommand = normalizeComparableText(entry.command);
+  if (!entryCommand) return false;
+  if (normalizeComparableText(mcpCommand) && entryCommand !== normalizeComparableText(mcpCommand)) {
+    return false;
+  }
+  const expectedArgs = normalizeComparableArgs(mcpArgs);
+  const actualArgs = normalizeComparableArgs(entry.args);
+  if (expectedArgs.length !== actualArgs.length) return false;
+  for (let i = 0; i < expectedArgs.length; i += 1) {
+    if (expectedArgs[i] !== actualArgs[i]) return false;
+  }
+  return true;
+}
+
+function ensureCursorRegistered(serverName, mcpCommand, mcpArgs = [], force = false) {
+  const loaded = readCursorMcpConfig();
+  if (!loaded.ok) {
+    return { ok: false, action: "cursor config invalid", detail: `${loaded.error} (${loaded.filePath})` };
+  }
+  const desiredEntry = {
+    command: String(mcpCommand || ""),
+    args: Array.isArray(mcpArgs) ? mcpArgs.map((arg) => String(arg)) : []
+  };
+  const config = loaded.data;
+  const current = config.mcpServers[serverName];
+  if (force || !cursorRegistrationMatches(current, desiredEntry.command, desiredEntry.args)) {
+    config.mcpServers[serverName] = desiredEntry;
+    try {
+      const mirrors = (loaded.candidates || []).filter(
+        (candidate) => normalizeComparableText(candidate) !== normalizeComparableText(loaded.filePath)
+      );
+      const writeResult = writeCursorMcpConfig(loaded.filePath, config, mirrors);
+      const detailParts = [`primary=${loaded.filePath}`];
+      if (writeResult.written.length > 1) {
+        detailParts.push(`mirrored=${writeResult.written.slice(1).join(",")}`);
+      }
+      if (writeResult.mirrorFailures.length) {
+        detailParts.push(`mirror_failures=${writeResult.mirrorFailures.join(" | ")}`);
+      }
+      return { ok: true, action: "registered", detail: detailParts.join("; ") };
+    } catch (error) {
+      return {
+        ok: false,
+        action: "cursor registration failed",
+        detail: `${error && error.message ? error.message : String(error)} (${loaded.filePath})`
+      };
+    }
+  }
+  return { ok: true, action: "already registered", detail: `primary=${loaded.filePath}` };
+}
+
+function removeCursorRegistration(serverName) {
+  const loaded = readCursorMcpConfig();
+  if (!loaded.ok || !loaded.exists) return;
+  if (!Object.prototype.hasOwnProperty.call(loaded.data.mcpServers, serverName)) return;
+  delete loaded.data.mcpServers[serverName];
+  try {
+    const mirrors = (loaded.candidates || []).filter(
+      (candidate) => normalizeComparableText(candidate) !== normalizeComparableText(loaded.filePath)
+    );
+    writeCursorMcpConfig(loaded.filePath, loaded.data, mirrors);
+  } catch (_) {
+    // ignore best-effort cleanup
+  }
+}
+
+function isCursorRegistered(serverName, mcpCommand, mcpArgs = []) {
+  const candidates = cursorMcpConfigCandidates();
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      const raw = fs.readFileSync(candidate, "utf8");
+      const parsed = parseCursorMcpConfigContent(raw, candidate);
+      if (!parsed.ok) continue;
+      const entry = parsed.data && parsed.data.mcpServers ? parsed.data.mcpServers[serverName] : null;
+      if (cursorRegistrationMatches(entry, mcpCommand, mcpArgs)) {
+        return true;
+      }
+    } catch (_) {
+      continue;
+    }
+  }
+  return false;
 }
 
 function clientGetAttempts(cliBin, serverName) {
@@ -2221,13 +2663,22 @@ function clientAddAttempts(cliBin, serverName, mcpCommand, mcpArgs = []) {
 }
 
 function removeRegistration(cliBin, serverName) {
+  if (cliBin === "cursor") {
+    removeCursorRegistration(serverName);
+    return;
+  }
   const attempts = clientRemoveAttempts(cliBin, serverName);
   for (const args of attempts) {
     runCLICommand(cliBin, args, { stdio: "ignore" });
   }
 }
 
-function isRegistered(cliBin, serverName) {
+function isRegistered(cliBin, serverName, target = null) {
+  if (cliBin === "cursor") {
+    const mcpCommand = target && target.mcpCommand ? target.mcpCommand : "";
+    const mcpArgs = target && Array.isArray(target.mcpArgs) ? target.mcpArgs : [];
+    return isCursorRegistered(serverName, mcpCommand, mcpArgs);
+  }
   const attempts = clientGetAttempts(cliBin, serverName);
   for (const args of attempts) {
     const run = runCLICommand(cliBin, args, { stdio: "ignore" });
@@ -2262,23 +2713,39 @@ function targetCommandLabel(target) {
   return [command, ...args].join(" ");
 }
 
+function detectClientAvailability(clients) {
+  const candidateClients = Array.isArray(clients) && clients.length
+    ? clients
+    : Array.from(SUPPORTED_CLIENTS);
+  return candidateClients.map((cliBin) => {
+    const exists = clientHelpAttempts(cliBin).some((args) => commandExists(cliBin, args));
+    return { cliBin, exists };
+  });
+}
+
 function runSetupInternal(config, options = {}) {
   const ensureOnly = options.ensureOnly === true;
+  const defaultTarget = resolveDefaultRegistrationTarget();
   const targets = Array.isArray(config.targets) && config.targets.length
     ? config.targets
-    : [{ serverName: DEFAULT_SERVER_NAME, mcpCommand: DEFAULT_MCP_COMMAND, mcpArgs: [] }];
-  const clients = config.clients.filter((cli) =>
-    clientHelpAttempts(cli).some((args) => commandExists(cli, args))
-  );
+    : [defaultTarget];
+  const clientsExplicit = config && config.clientsExplicit === true;
+  const availability = detectClientAvailability(config.clients);
+  const clients = availability.filter((row) => row.exists).map((row) => row.cliBin);
+  const missingClients = availability.filter((row) => !row.exists).map((row) => row.cliBin);
   const results = [];
   const commandChecks = targets.map((target) => ({
     ...target,
-    ok: commandExists(target.mcpCommand, ["--help"])
+    ok: commandExists(target.mcpCommand, registrationTargetHelpArgs(target))
   }));
 
   process.stdout.write(ensureOnly ? "Bootstrap start.\n" : "Setup start.\n");
   process.stdout.write(`Targets: ${targets.map((t) => `${t.serverName}=>${targetCommandLabel(t)}`).join(", ")}\n`);
-  process.stdout.write(`Clients: ${config.clients.join(",")}\n`);
+  process.stdout.write(`Clients(requested): ${availability.map((row) => row.cliBin).join(",")}\n`);
+  process.stdout.write(`Clients(detected): ${clients.length ? clients.join(",") : "none"}\n`);
+  if (!clientsExplicit && missingClients.length) {
+    process.stdout.write(`Clients(skipped): ${missingClients.join(",")} (not installed or not available in PATH)\n`);
+  }
 
   if (!clients.length) {
     process.stdout.write(`No supported client CLI found. Supported: ${Array.from(SUPPORTED_CLIENTS).join(", ")}\n`);
@@ -2308,10 +2775,48 @@ function runSetupInternal(config, options = {}) {
   }
 
   for (const cliBin of clients) {
+    if (EDITOR_STYLE_CLIENTS.has(String(cliBin || "").toLowerCase()) && cliBin !== "cursor") {
+      for (const target of activeTargets) {
+        results.push({
+          cliBin,
+          serverName: target.serverName,
+          ok: false,
+          action: "manual configuration required",
+          detail: `${cliBin} CLI mcp subcommands are unavailable in automation mode; configure MCP server in ${cliBin} client settings`
+        });
+      }
+      continue;
+    }
+
     for (const target of activeTargets) {
-      const alreadyRegistered = isRegistered(cliBin, target.serverName);
+      const alreadyRegistered = isRegistered(cliBin, target.serverName, target);
       if (config.force || !ensureOnly || alreadyRegistered) {
         removeRegistration(cliBin, target.serverName);
+      }
+
+      if (cliBin === "cursor") {
+        const registered = ensureCursorRegistered(target.serverName, target.mcpCommand, target.mcpArgs || [], config.force);
+        if (registered.ok) {
+          const action = ensureOnly
+            ? (alreadyRegistered ? "updated" : "registered")
+            : (alreadyRegistered ? "re-registered" : "registered");
+          results.push({
+            cliBin,
+            serverName: target.serverName,
+            ok: true,
+            action: `${action} (cursor mcp.json)`,
+            detail: registered.detail || ""
+          });
+        } else {
+          results.push({
+            cliBin,
+            serverName: target.serverName,
+            ok: false,
+            action: registered.action || "registration failed",
+            detail: registered.detail || "unknown"
+          });
+        }
+        continue;
       }
 
       const registered = tryRegister(cliBin, target.serverName, target.mcpCommand, target.mcpArgs || []);
@@ -2332,7 +2837,7 @@ function runSetupInternal(config, options = {}) {
 
   for (const row of results) {
     process.stdout.write(`${row.cliBin}/${row.serverName}: ${row.action}\n`);
-    if (!row.ok && row.detail) {
+    if (row.detail && (!row.ok || /\bcursor mcp\.json\b/i.test(String(row.action || "")))) {
       process.stdout.write(`  detail: ${row.detail}\n`);
     }
   }
@@ -2343,16 +2848,20 @@ function runSetupInternal(config, options = {}) {
 }
 
 function runDoctor(config) {
+  const defaultTarget = resolveDefaultRegistrationTarget();
   const targets = Array.isArray(config.targets) && config.targets.length
     ? config.targets
-    : [{ serverName: DEFAULT_SERVER_NAME, mcpCommand: DEFAULT_MCP_COMMAND, mcpArgs: [] }];
+    : [defaultTarget];
+  const clientsExplicit = config && config.clientsExplicit === true;
+  const availability = detectClientAvailability(config.clients);
   process.stdout.write("Doctor start.\n");
   process.stdout.write(`Targets: ${targets.map((t) => `${t.serverName}=>${targetCommandLabel(t)}`).join(", ")}\n`);
+  process.stdout.write(`Clients(requested): ${availability.map((row) => row.cliBin).join(",")}\n`);
   let hasIssue = false;
   let foundClient = false;
 
   for (const target of targets) {
-    const mcpCommandRun = runCLICommand(target.mcpCommand, ["--help"], { stdio: "pipe" });
+    const mcpCommandRun = runCLICommand(target.mcpCommand, registrationTargetHelpArgs(target), { stdio: "pipe" });
     if (mcpCommandRun && mcpCommandRun.status === 0) {
       process.stdout.write(`mcp-command: ok (${target.serverName}=>${targetCommandLabel(target)})\n`);
     } else {
@@ -2363,17 +2872,28 @@ function runDoctor(config) {
     }
   }
 
-  for (const cliBin of config.clients) {
-    const exists = clientHelpAttempts(cliBin).some((args) => commandExists(cliBin, args));
-    if (!exists) {
-      hasIssue = true;
-      process.stdout.write(`${cliBin}: not installed or not available in PATH\n`);
+  for (const row of availability) {
+    const cliBin = row.cliBin;
+    if (!row.exists) {
+      if (clientsExplicit) {
+        hasIssue = true;
+        process.stdout.write(`${cliBin}: not installed or not available in PATH\n`);
+      } else {
+        process.stdout.write(`${cliBin}: skipped (not installed or not available in PATH)\n`);
+      }
       continue;
     }
 
     foundClient = true;
+    if (EDITOR_STYLE_CLIENTS.has(String(cliBin || "").toLowerCase()) && cliBin !== "cursor") {
+      hasIssue = true;
+      process.stdout.write(`${cliBin}: manual MCP configuration required\n`);
+      process.stdout.write(`  action: register mcp-aws-manager in ${cliBin} settings (CLI mcp subcommands unavailable)\n`);
+      continue;
+    }
+
     for (const target of targets) {
-      const registered = isRegistered(cliBin, target.serverName);
+      const registered = isRegistered(cliBin, target.serverName, target);
       if (registered) {
         process.stdout.write(`${cliBin}: registered (${target.serverName})\n`);
       } else {
@@ -2386,6 +2906,7 @@ function runDoctor(config) {
   }
 
   if (!foundClient) {
+    hasIssue = true;
     process.stdout.write("No requested clients detected. Install at least one supported client first.\n");
   }
 
@@ -8544,6 +9065,52 @@ function writeJsonArtifact(targetPath, payload, label, warnings, requiredActions
   }
 }
 
+function buildGeneratedArtifacts(config, state = {}) {
+  return {
+    outputPath: config && config.outPath ? config.outPath : null,
+    outputChannel: config && config.outPath ? "file" : "stdout",
+    htmlReportPath: state.htmlReportPath || null,
+    topologyPath: state.topologyPath || null,
+    relationshipsPath: state.relationshipsPath || null,
+    governanceLogPath: state.governanceLogPath || null,
+    incidentPayloadPath: state.incidentPayloadPath || null
+  };
+}
+
+function generatedArtifactsSummary(artifacts) {
+  const item = artifacts && typeof artifacts === "object" ? artifacts : {};
+  return [
+    `output=${item.outputPath || (item.outputChannel || "stdout")}`,
+    `html=${item.htmlReportPath || "off"}`,
+    `topology=${item.topologyPath || "off"}`,
+    `relationships=${item.relationshipsPath || "off"}`,
+    `governance=${item.governanceLogPath || "off"}`,
+    `incident=${item.incidentPayloadPath || "off"}`
+  ].join(", ");
+}
+
+function syncRunMetaToPresentationBundle(presentationBundle, runMeta) {
+  if (!presentationBundle || typeof presentationBundle !== "object") return;
+  const meta = runMeta && typeof runMeta === "object" ? { ...runMeta } : {};
+  presentationBundle.runMeta = meta;
+
+  const sections = presentationBundle.sections;
+  const payload = sections && typeof sections === "object" ? sections.payload : null;
+  const governance = payload && typeof payload === "object" ? payload.governance : null;
+  if (!governance || typeof governance !== "object") return;
+
+  payload.governance = {
+    ...governance,
+    runId: meta.runId || null,
+    runStartedAt: meta.runStartedAt || null,
+    runFinishedAt: meta.runFinishedAt || null,
+    outputHash: meta.outputHash || null,
+    recordsHash: meta.recordsHash || null,
+    htmlHash: meta.htmlHash || null,
+    generatedArtifacts: meta.generatedArtifacts || null
+  };
+}
+
 function readLastGovernanceEntryHash(logPath) {
   if (!logPath || !fs.existsSync(logPath)) return null;
   try {
@@ -11754,6 +12321,14 @@ async function runWorkflow(config) {
     incidentArtifactHash: incidentDispatch.artifactHash || null
   };
   const outputSummary = summarizeOutputRecords(outputRecords);
+  const recordsHash = hashText(JSON.stringify(outputRecords));
+  const runMeta = {
+    ...baseRunMeta,
+    recordsHash,
+    htmlOutPath: null,
+    htmlHash: null,
+    generatedArtifacts: null
+  };
   const presentationBundle = buildOutputBundle({
     rawRecords: outputRecords,
     summary: outputSummary,
@@ -11766,26 +12341,13 @@ async function runWorkflow(config) {
     excludeFields: config.excludeFields,
     sections: config.sections,
     clientProfile: config.clientProfile,
-    runMeta: baseRunMeta
+    runMeta
   });
-
-  const outputBody = renderOutput(config, presentationBundle);
-  const outputHash = hashText(outputBody);
-  const recordsHash = hashText(JSON.stringify(outputRecords));
-  const runMeta = { ...baseRunMeta, outputHash, recordsHash };
-
-  presentationBundle.runMeta = {
-    ...(presentationBundle.runMeta && typeof presentationBundle.runMeta === "object" ? presentationBundle.runMeta : {}),
-    ...runMeta
-  };
-  writeOutput(config, outputBody);
+  syncRunMetaToPresentationBundle(presentationBundle, runMeta);
   const htmlPath = writeHtmlReport(config, outputRecords, domainInsights, runMeta, presentationBundle);
   if (htmlPath) {
     runMeta.htmlOutPath = htmlPath;
     runMeta.htmlHash = hashText(fs.readFileSync(htmlPath, "utf8"));
-  } else {
-    runMeta.htmlOutPath = null;
-    runMeta.htmlHash = null;
   }
   if (htmlPath && shouldAutoOpenHtml(config)) {
     const opened = tryOpenFile(htmlPath);
@@ -11795,6 +12357,19 @@ async function runWorkflow(config) {
       eprint(`Opened HTML report via ${opened.detail}`);
     }
   }
+
+  runMeta.generatedArtifacts = buildGeneratedArtifacts(config, {
+    htmlReportPath: runMeta.htmlOutPath,
+    topologyPath: topologyWrite.path || null,
+    relationshipsPath: relationshipsWrite.path || null,
+    governanceLogPath: governancePersist.path || null,
+    incidentPayloadPath: incidentDispatch.artifactPath || null
+  });
+  syncRunMetaToPresentationBundle(presentationBundle, runMeta);
+
+  const outputBody = renderOutput(config, presentationBundle);
+  runMeta.outputHash = hashText(outputBody);
+  writeOutput(config, outputBody);
 
   progress(config, 19, "END: emit execution summary and evidence metadata");
   const outputEc2 = outputRecords.filter((r) => r.resourceType === "ec2");
@@ -11847,6 +12422,7 @@ async function runWorkflow(config) {
   const ssmManaged = outputEc2.filter((r) => r.ssmManaged).length;
   const ssmOnline = outputEc2.filter((r) => r.ssmOnline).length;
   const publicCount = outputEc2.filter((r) => Boolean(r.publicIp)).length;
+  eprint(`Artifacts: ${generatedArtifactsSummary(runMeta.generatedArtifacts)}`);
   eprint(`Summary: execution_mode=${INTERNAL_BACKEND_ID}, manual_mode=${config.manualServerListPath ? "on" : "off"}, selected_surface=${selectedSurface}, selected_schema_tier=${selectedSchemaTier}, mode=${routing.modeInfo.mode}, mode_source=${routing.modeInfo.source}, profiles=${stats.profiles}, regions_scanned=${stats.regions}, region_errors=${stats.regionErrors}, ec2_scanned=${stats.instancesScanned}, lambda_scanned=${stats.lambdaFunctionsScanned}, alb_scanned=${stats.loadBalancersScanned}, targetgroup_scanned=${stats.targetGroupsScanned}, asg_scanned=${stats.autoScalingGroupsScanned}, rds_scanned=${stats.rdsInstancesScanned}, elasticache_scanned=${stats.elasticacheClustersScanned}, route53_zone_scanned=${stats.route53ZonesScanned}, vpc_scanned=${stats.vpcsScanned || 0}, subnet_scanned=${stats.subnetsScanned || 0}, security_group_scanned=${stats.securityGroupsScanned || 0}, ecs_cluster_scanned=${stats.ecsClustersScanned || 0}, ecs_service_scanned=${stats.ecsServicesScanned || 0}, s3_bucket_scanned=${stats.s3BucketsScanned || 0}, iam_role_scanned=${stats.iamRolesScanned || 0}, kms_key_scanned=${stats.kmsKeysScanned || 0}, cloudwatch_alarm_scanned=${stats.cloudwatchAlarmsScanned || 0}, cloudtrail_trail_scanned=${stats.cloudtrailTrailsScanned || 0}, config_recorder_scanned=${stats.configRecordersScanned || 0}, secret_scanned=${stats.secretsScanned || 0}, ssm_parameter_scanned=${stats.parametersScanned || 0}, ecr_repository_scanned=${stats.ecrRepositoriesScanned || 0}, dynamodb_table_scanned=${stats.dynamodbTablesScanned || 0}, sns_topic_scanned=${stats.snsTopicsScanned || 0}, eventbridge_bus_scanned=${stats.eventbridgeBusesScanned || 0}, sqs_queue_scanned=${stats.sqsQueuesScanned || 0}, acm_certificate_scanned=${stats.acmCertificatesScanned || 0}, kinesis_stream_scanned=${stats.kinesisStreamsScanned || 0}, msk_cluster_scanned=${stats.mskClustersScanned || 0}, budget_scanned=${stats.budgetsScanned || 0}, cost_anomaly_scanned=${stats.costAnomaliesScanned || 0}, ebs_volume_scanned=${stats.ebsVolumesScanned || 0}, efs_filesystem_scanned=${stats.efsFileSystemsScanned || 0}, eks_cluster_scanned=${stats.eksClustersScanned || 0}, apigateway_rest_api_scanned=${stats.apiGatewayRestApisScanned || 0}, apigatewayv2_api_scanned=${stats.apiGatewayV2ApisScanned || 0}, cloudfront_distribution_scanned=${stats.cloudFrontDistributionsScanned || 0}, waf_web_acl_scanned=${stats.wafWebAclsScanned || 0}, shield_protection_scanned=${stats.shieldProtectionsScanned || 0}, stepfunctions_scanned=${stats.stepFunctionsScanned || 0}, cloudwatch_log_group_scanned=${stats.cloudwatchLogGroupsScanned || 0}, xray_group_scanned=${stats.xrayGroupsScanned || 0}, inspector2_finding_scanned=${stats.inspector2FindingsScanned || 0}, redshift_cluster_scanned=${stats.redshiftClustersScanned || 0}, opensearch_domain_scanned=${stats.opensearchDomainsScanned || 0}, organizations_account_scanned=${stats.organizationsAccountsScanned || 0}, controltower_landing_zone_scanned=${stats.controlTowerLandingZonesScanned || 0}, manual_servers_scanned=${stats.manualServersScanned || 0}, manual_servers_loaded=${stats.manualServersLoaded || 0}, output_records=${outputRecords.length}, output_ec2=${outputEc2.length}, output_lambda=${outputLambda.length}, output_alb=${outputAlb.length}, output_target_group=${outputTargetGroups.length}, output_asg=${outputAsg.length}, output_rds=${outputRds.length}, output_elasticache=${outputElastiCache.length}, output_route53_zone=${outputRoute53.length}, output_vpc=${outputVpc.length}, output_subnet=${outputSubnet.length}, output_security_group=${outputSecurityGroup.length}, output_ecs_cluster=${outputEcsCluster.length}, output_ecs_service=${outputEcsService.length}, output_s3_bucket=${outputS3.length}, output_iam_role=${outputIam.length}, output_kms_key=${outputKms.length}, output_cloudwatch_alarm=${outputCloudwatch.length}, output_cloudtrail_trail=${outputCloudtrail.length}, output_config_recorder=${outputConfig.length}, output_secret=${outputSecret.length}, output_ssm_parameter=${outputParameter.length}, output_ecr_repository=${outputEcr.length}, output_dynamodb_table=${outputDynamodb.length}, output_sns_topic=${outputSns.length}, output_eventbridge_bus=${outputEventbridge.length}, output_sqs_queue=${outputSqs.length}, output_acm_certificate=${outputAcm.length}, output_kinesis_stream=${outputKinesis.length}, output_msk_cluster=${outputMsk.length}, output_budget=${outputBudget.length}, output_cost_anomaly=${outputCostAnomaly.length}, output_ebs_volume=${outputEbs.length}, output_efs_filesystem=${outputEfs.length}, output_eks_cluster=${outputEks.length}, output_apigateway_rest_api=${outputApiGateway.length}, output_apigatewayv2_api=${outputApiGatewayV2.length}, output_cloudfront_distribution=${outputCloudfront.length}, output_waf_web_acl=${outputWaf.length}, output_shield_protection=${outputShield.length}, output_stepfunctions=${outputStepFunctions.length}, output_cloudwatch_log_group=${outputCloudwatchLogs.length}, output_xray_group=${outputXray.length}, output_inspector2_finding=${outputInspector2.length}, output_redshift_cluster=${outputRedshift.length}, output_opensearch_domain=${outputOpensearch.length}, output_organizations_account=${outputOrganizations.length}, output_controltower_landing_zone=${outputControlTower.length}, ec2_public_ip_records=${publicCount}, ec2_ssm_managed=${ssmManaged}, ec2_ssm_online=${ssmOnline}, remediation_attempts=${runtimeStats.remediationAttempts}, remediation_changed=${runtimeStats.remediationChanged}, runtime_snapshot_attempted=${runtimeStats.snapshotAttempted}, runtime_snapshot_succeeded=${runtimeStats.snapshotSucceeded}, runtime_snapshot_ssm_attempted=${runtimeStats.snapshotSsmAttempted}, runtime_snapshot_ssm_succeeded=${runtimeStats.snapshotSsmSucceeded}, runtime_snapshot_ssh_attempted=${runtimeStats.snapshotSshAttempted}, runtime_snapshot_ssh_succeeded=${runtimeStats.snapshotSshSucceeded}, snapshot_profile=${config.snapshotProfile}, output_profile=${presentationBundle.outputProfile || "operator"}, output_profile_source=${presentationBundle.outputProfileSource || "default"}, client_profile=${presentationBundle.clientProfile || "none"}, renderer_template=${config.rendererTemplate || "default"}, topology_path=${topologyWrite.path || "off"}, relationships_path=${relationshipsWrite.path || "off"}, governance_persisted=${governancePersist.persisted ? "on" : "off"}, governance_chain_checked=${governanceVerify.checked ? "on" : "off"}, governance_chain_valid=${governanceVerify.valid == null ? "unknown" : (governanceVerify.valid ? "yes" : "no")}, incident_webhook_dispatched=${incidentDispatch.webhookDispatched ? "on" : "off"}, policy_pack=${integrationDispatch.activePolicyPack || "balanced"}, policy_gate=${policyDecision.allowed !== false ? "allow" : "blocked"}, integration_connectors_enabled=${integrationDispatch.enabledConnectors}, integration_incident_success=${integrationDispatch.incident ? integrationDispatch.incident.successCount : 0}, integration_incident_failure=${integrationDispatch.incident ? integrationDispatch.incident.failureCount : 0}, integration_action_success=${integrationDispatch.actionRequired ? integrationDispatch.actionRequired.successCount : 0}, integration_action_failure=${integrationDispatch.actionRequired ? integrationDispatch.actionRequired.failureCount : 0}, view_sections=${presentationBundle.sections && Array.isArray(presentationBundle.sections.effective) ? presentationBundle.sections.effective.join(",") : "none"}, view_fields=${presentationBundle.fields && Array.isArray(presentationBundle.fields.effectiveFields) ? presentationBundle.fields.effectiveFields.length : 0}, iac_stacks=${domainInsights.iac.scannedStacks || 0}, iac_drifted=${domainInsights.iac.driftedStacks || 0}, cicd_pipelines=${domainInsights.cicd.pipelinesScanned || 0}, cicd_failing=${domainInsights.cicd.pipelinesFailing || 0}, backup_plans=${domainInsights.backupDr.backupPlans || 0}, backup_protected=${domainInsights.backupDr.protectedResources || 0}, security_high_critical=${domainInsights.security.highOrCritical || 0}, finops_cost_7d_usd=${domainInsights.finops.totalCost7dUsd || 0}, app_runtime_coverage_pct=${domainInsights.application.runtimeCoveragePct == null ? "n/a" : domainInsights.application.runtimeCoveragePct}, app_degraded_hosts=${domainInsights.application.degradedHosts || 0}, app_ecs_degraded=${domainInsights.application.ecsServicesDegraded || 0}, app_managed_degraded=${domainInsights.application.managedServicesDegraded || 0}, app_lambda_degraded=${domainInsights.application.lambdaHealth && domainInsights.application.lambdaHealth.degraded ? domainInsights.application.lambdaHealth.degraded : 0}, incident_severity=${domainInsights.incident.severity || "none"}, warnings=${warnings.length}, required_actions=${requiredActions.length}`);
   eprint(`EvidenceMeta: workflow_id=b60f0f18-cc45-4af9-a7c7-217284457759; schema=gesia.orflow.contract.v2; step_count=${TOTAL_STEPS}; execution_mode=${INTERNAL_BACKEND_ID}; run_id=${runId}; output_hash=${runMeta.outputHash}; records_hash=${runMeta.recordsHash}; html_hash=${runMeta.htmlHash || "n/a"}; topology_hash=${runMeta.topologyHash || "n/a"}; relationships_hash=${runMeta.relationshipsHash || "n/a"}; governance_entry_hash=${runMeta.governanceEntryHash || "n/a"}; governance_chain_valid=${runMeta.governanceChainValid == null ? "unknown" : (runMeta.governanceChainValid ? "yes" : "no")}; incident_artifact_hash=${runMeta.incidentArtifactHash || "n/a"}; policy_pack=${integrationDispatch.activePolicyPack || "balanced"}; policy_gate=${policyDecision.allowed !== false ? "allow" : "blocked"}; integration_connectors_enabled=${integrationDispatch.enabledConnectors}; inventory_ops=${operationPlan.inventoryOps.length}; runtime_ops=${operationPlan.runtimeOps.length}; analysis_ops=${operationPlan.analysisOps.length}`);
 
@@ -11865,6 +12441,11 @@ async function runWorkflow(config) {
 async function main() {
   try {
     const parsed = parseCommand(process.argv.slice(2));
+    if (parsed.command === "version") {
+      process.stdout.write(`${readCurrentPackageVersion()}\n`);
+      process.exitCode = 0;
+      return;
+    }
     if (parsed.command === "help") {
       process.stdout.write(usageText());
       process.exitCode = 0;

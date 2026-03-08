@@ -128,16 +128,20 @@ Artifacts:
 Setup/doctor automation supports:
 
 - `codex`, `claude`, `cursor`, `windsurf`, `antigravity`
+- default mode auto-detects installed client CLIs and targets only detected clients
 
 Bootstrap/setup target:
 
 - register one MCP server entry (`mcp-aws-manager`)
-- runtime command resolves to `mcp-aws-manager-mcp`
+- runtime command is auto-resolved per host for reliability
+- Windows priority: absolute `mcp-aws-manager-mcp.cmd`
+- macOS/Linux priority: absolute resolved `mcp-aws-manager-mcp` path
+- fallback: `node <installed-package>/bin/mcp-aws-manager-mcp.js`
 
 ## 10) Related Docs
 
-- `README.md`
-- `README_KO.md`
+- `../README.md`
+- `../README_KO.md`
 - `MCP_DIFFERENTIATION.md`
 - `MCP_DIFFERENTIATION_KO.md`
 - `RESPONSE_COMPATIBILITY_POLICY.md`

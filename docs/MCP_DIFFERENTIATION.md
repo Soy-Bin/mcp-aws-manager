@@ -477,9 +477,10 @@ Choose `mcp-aws-manager` (this project) when:
 
 ## Related Docs
 
-- `README.md`
-- `README_KO.md`
+- `../README.md`
+- `../README_KO.md`
 - `IMPLEMENTATION_INTEGRATIONS.md`
 - `RESPONSE_COMPATIBILITY_POLICY.md`
+
 
 

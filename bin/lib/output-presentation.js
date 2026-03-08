@@ -329,7 +329,8 @@ function pickSectionPayload(section, context) {
       runFinishedAt: runMeta.runFinishedAt || null,
       outputHash: runMeta.outputHash || null,
       recordsHash: runMeta.recordsHash || null,
-      htmlHash: runMeta.htmlHash || null
+      htmlHash: runMeta.htmlHash || null,
+      generatedArtifacts: runMeta.generatedArtifacts || null
     };
   }
   return {};
@@ -428,6 +429,12 @@ function renderMarkdown(bundle, templateName = "default") {
   const fields = bundle && bundle.fields && Array.isArray(bundle.fields.effectiveFields)
     ? bundle.fields.effectiveFields
     : ["resourceType", "resourceId", "profile", "region", "state"];
+  const runMeta = bundle && bundle.runMeta && typeof bundle.runMeta === "object"
+    ? bundle.runMeta
+    : {};
+  const generatedArtifacts = runMeta.generatedArtifacts && typeof runMeta.generatedArtifacts === "object"
+    ? runMeta.generatedArtifacts
+    : {};
 
   const lines = [];
   lines.push("# AWS Discovery Output");
@@ -449,6 +456,18 @@ function renderMarkdown(bundle, templateName = "default") {
   lines.push(`| ssmOnlineCount | ${summary.ssmOnlineCount || 0} |`);
   lines.push(`| runtimeSnapshotCount | ${summary.runtimeSnapshotCount || 0} |`);
   lines.push(`| runtimeSnapshotSuccessCount | ${summary.runtimeSnapshotSuccessCount || 0} |`);
+  lines.push("");
+
+  lines.push("## Generated Artifacts");
+  lines.push("");
+  lines.push("| artifact | path |");
+  lines.push("|---|---|");
+  lines.push(`| output | ${generatedArtifacts.outputPath || (generatedArtifacts.outputChannel || "stdout")} |`);
+  lines.push(`| htmlReport | ${generatedArtifacts.htmlReportPath || "off"} |`);
+  lines.push(`| topology | ${generatedArtifacts.topologyPath || "off"} |`);
+  lines.push(`| relationships | ${generatedArtifacts.relationshipsPath || "off"} |`);
+  lines.push(`| governanceLog | ${generatedArtifacts.governanceLogPath || "off"} |`);
+  lines.push(`| incidentPayload | ${generatedArtifacts.incidentPayloadPath || "off"} |`);
   lines.push("");
 
   if (template === "default" && sections.length) {
