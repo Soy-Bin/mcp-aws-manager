@@ -19,7 +19,6 @@ __pycache__/
 *.pyc
 
 # MCP/AWS local runtime outputs
-.tmp_slack_mcp_*/
 .tmp-*.json
 .tmp-*.txt
 aws-inventory*.html
@@ -38,8 +37,10 @@ TEST_PLAN_KO.md
 # Exclude local evidence artifacts
 evidence/
 
-# Workflow/Metheus artifacts
+# Agent working artifacts
 AGENDA_INITIAL.md
+AGENTS.md
+CLAUDE.md
 DECISION_LOG.md
 EVIDENCE_INDEX.json
 JSON_ARTIFACTS_GUIDE.md
@@ -47,6 +48,7 @@ execution.contract.json
 execution.test_cases.json
 export.quality_report.json
 prompt.context.json
+podium.runbook.json
+manifest.json
 workflow.orflow.json
 AGENT_WORKING_CONTEXT_KO.md
-RECORDS_FIELD_REFERENCE_KO.md
