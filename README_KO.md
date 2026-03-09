@@ -180,6 +180,7 @@ mcp-aws-manager setup --clients claude
 
 호환성 참고:
 - Cursor는 `cursor mcp ...` 호출 부작용(편집기 탭 열림)을 피하기 위해 MCP 설정 파일(`~/.cursor/mcp.json` + 플랫폼 사용자 설정 경로) 동기화 방식으로 등록합니다.
+- Claude는 `claude` CLI가 PATH에 없어도, Claude 설정 파일(예: macOS `~/Library/Application Support/Claude/claude_desktop_config.json`, Linux `~/.config/Claude/claude_desktop_config.json`, `~/.claude/claude_desktop_config.json`) 또는 설치 footprint가 감지되면 config 동기화 방식으로 등록을 시도합니다. 필요 시 `CLAUDE_MCP_CONFIG_PATH`로 경로를 강제할 수 있습니다.
 - 다른 에디터형 클라이언트가 안정적인 CLI `mcp` 하위명령을 제공하지 않으면, `setup`/`doctor`는 위험한 하위명령 실행 대신 `manual configuration required`를 반환합니다.
 
 2. 상태 점검:

@@ -181,6 +181,7 @@ Default behavior (`setup`/`bootstrap` without `--clients`) auto-detects installe
 
 Compatibility note:
 - Cursor is registered through MCP config file sync (`~/.cursor/mcp.json` and platform user config path) to avoid editor tab side effects from `cursor mcp ...`.
+- Claude can be registered via config sync even when `claude` CLI is not in PATH, when a Claude config path (for example macOS `~/Library/Application Support/Claude/claude_desktop_config.json`, Linux `~/.config/Claude/claude_desktop_config.json`, or `~/.claude/claude_desktop_config.json`) or install footprint is detected. You can force the path with `CLAUDE_MCP_CONFIG_PATH`.
 - If another editor-style client does not expose stable CLI `mcp` subcommands, `setup`/`doctor` returns `manual configuration required` instead of running unsafe subcommands.
 
 2. Health check:
